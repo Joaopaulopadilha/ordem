@@ -28,7 +28,7 @@
 <button id="btn">Clicar</button>
 <p id="out"></p>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jsQR/1.4.0/jsQR.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
 <script>
 // Só aceita servidores https em domínios permitidos (evita QR malicioso apontar para outro lugar)
 const ALLOWED_HOST_SUFFIXES = ['.trycloudflare.com'];
@@ -66,6 +66,10 @@ document.getElementById('stop').onclick = pararCamera;
 
 document.getElementById('scan').onclick = async () => {
   out.textContent = '';
+  if (typeof jsQR === 'undefined') {
+    out.textContent = 'Biblioteca de leitura de QR não carregou. Verifique a conexão e recarregue.';
+    return;
+  }
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
     out.textContent = 'Este navegador não permite usar a câmera aqui.';
     return;
@@ -78,6 +82,7 @@ document.getElementById('scan').onclick = async () => {
   }
   video.srcObject = stream;
   cam.style.display = 'block';
+  out.textContent = 'Procurando QR... aponte para o código inteiro.';
   await video.play();
 
   const canvas = document.createElement('canvas');
@@ -86,8 +91,9 @@ document.getElementById('scan').onclick = async () => {
   const tick = () => {
     if (!stream) return;
     if (video.readyState === video.HAVE_ENOUGH_DATA) {
-      canvas.width = video.videoWidth;
-      canvas.height = video.videoHeight;
+      const escala = Math.min(1, 640 / video.videoWidth);
+      canvas.width = Math.round(video.videoWidth * escala);
+      canvas.height = Math.round(video.videoHeight * escala);
       ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
       const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
       const code = jsQR(img.data, img.width, img.height);
