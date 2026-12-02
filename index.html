@@ -14,7 +14,7 @@
 </style>
 </head>
 <body>
-<h1>Teste de clique <small style="font-size:.5em;color:#888">v5</small></h1>
+<h1>Teste de clique <small style="font-size:.5em;color:#888">v6</small></h1>
 
 <p>Servidor:</p>
 <div id="srv">não configurado</div>
@@ -113,7 +113,14 @@ document.getElementById('scan').onclick = async () => {
       const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
       const code = jsQR(img.data, img.width, img.height);
       if (code) {
-        const ok = validar(code.data);
+        let ok = validar(code.data);
+        if (!ok) {
+          // QR no formato de link: https://joaopaulopadilha.github.io/ordem/#<url do túnel>
+          try {
+            const l = new URL(code.data);
+            if (l.origin === location.origin) ok = validar(decodeURIComponent(l.hash.slice(1)));
+          } catch {}
+        }
         if (ok) {
           setBase(ok);
           pararCamera();
