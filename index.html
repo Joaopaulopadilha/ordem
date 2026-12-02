@@ -14,7 +14,7 @@
 </style>
 </head>
 <body>
-<h1>Teste de clique</h1>
+<h1>Teste de clique <small style="font-size:.5em;color:#888">v5</small></h1>
 
 <p>Servidor:</p>
 <div id="srv">não configurado</div>
@@ -23,6 +23,7 @@
 <div id="cam">
   <video id="video" playsinline muted></video>
   <button id="stop">Cancelar</button>
+  <p id="dbg" style="font-size:.8rem;color:#888"></p>
 </div>
 
 <button id="btn">Clicar</button>
@@ -56,6 +57,16 @@ function setBase(b) {
 
 try { const s = validar(localStorage.getItem('srv') || ''); if (s) setBase(s); } catch {}
 
+// Configuração via link: .../ordem/#https://xxxx.trycloudflare.com (QR lido pela câmera nativa)
+try {
+  const h = validar(decodeURIComponent(location.hash.slice(1)));
+  if (h) {
+    setBase(h);
+    history.replaceState(null, '', location.pathname);
+    out.textContent = 'Servidor configurado pelo link. Pode clicar.';
+  }
+} catch {}
+
 function pararCamera() {
   if (stream) stream.getTracks().forEach(t => t.stop());
   stream = null;
@@ -88,9 +99,13 @@ document.getElementById('scan').onclick = async () => {
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
 
+  const dbg = document.getElementById('dbg');
+  let quadros = 0;
   const tick = () => {
     if (!stream) return;
     if (video.readyState === video.HAVE_ENOUGH_DATA) {
+      quadros++;
+      if (quadros % 5 === 0) dbg.textContent = 'câmera ' + video.videoWidth + 'x' + video.videoHeight + ' · quadros analisados: ' + quadros;
       const escala = Math.min(1, 640 / video.videoWidth);
       canvas.width = Math.round(video.videoWidth * escala);
       canvas.height = Math.round(video.videoHeight * escala);
