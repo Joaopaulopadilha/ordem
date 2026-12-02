@@ -8,13 +8,13 @@
   body { font-family: system-ui, sans-serif; max-width: 420px; margin: 3rem auto; padding: 0 1rem; }
   button { font-size: 1.2rem; padding: .7rem 1.4rem; }
   input { width: 100%; padding: .5rem; margin: .5rem 0 1rem; box-sizing: border-box; }
-  #out { margin-top: 1rem; color: #555; }
+  #out { margin-top: 1rem; color: #555; word-break: break-all; }
 </style>
 </head>
 <body>
 <h1>Teste de clique</h1>
 <label>URL do servidor (túnel)
-  <input id="url" placeholder="https://xxxx.trycloudflare.com">
+  <input id="url" placeholder="https://xxxx.trycloudflare.com" autocapitalize="off" autocorrect="off" spellcheck="false">
 </label>
 <button id="btn">Clicar</button>
 <p id="out"></p>
@@ -24,19 +24,25 @@ const out = document.getElementById('out');
 try { url.value = localStorage.getItem('srv') || ''; } catch {}
 
 document.getElementById('btn').onclick = async () => {
-  const base = url.value.trim().replace(/\/$/, '');
+  let base = url.value.trim().replace(/\/+$/, '');
+  if (!base) { out.textContent = 'Cole a URL do servidor (túnel) no campo acima.'; return; }
+  if (!/^https?:\/\//i.test(base)) base = 'https://' + base;
+  url.value = base;
   try { localStorage.setItem('srv', base); } catch {}
-  out.textContent = 'Enviando...';
+  out.textContent = 'Enviando para ' + base + ' ...';
   try {
     const r = await fetch(base + '/click', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ msg: 'botão clicado' }),
     });
-    const j = await r.json();
-    out.textContent = r.ok ? 'Enviado! id=' + j.id : 'Recusado: ' + (j.error || r.status);
+    const txt = await r.text();
+    let j = null;
+    try { j = JSON.parse(txt); } catch {}
+    if (r.ok && j) out.textContent = 'Enviado! id=' + j.id;
+    else out.textContent = 'Recusado: HTTP ' + r.status + ' ' + (j ? j.error : txt.slice(0, 80));
   } catch (e) {
-    out.textContent = 'Falha de rede/CORS: ' + e.message;
+    out.textContent = 'Falha de rede/CORS ao chamar ' + base + ' : ' + e.message;
   }
 };
 </script>
