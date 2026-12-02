@@ -5,30 +5,110 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Teste de clique</title>
 <style>
-  body { font-family: system-ui, sans-serif; max-width: 420px; margin: 3rem auto; padding: 0 1rem; }
-  button { font-size: 1.2rem; padding: .7rem 1.4rem; }
-  input { width: 100%; padding: .5rem; margin: .5rem 0 1rem; box-sizing: border-box; }
+  body { font-family: system-ui, sans-serif; max-width: 420px; margin: 2rem auto; padding: 0 1rem; }
+  button { font-size: 1.2rem; padding: .7rem 1.4rem; margin: .3rem 0; }
+  #srv { padding: .6rem; background: #eee; border-radius: 6px; word-break: break-all; font-size: .9rem; }
   #out { margin-top: 1rem; color: #555; word-break: break-all; }
+  #cam { display: none; margin-top: 1rem; }
+  video { width: 100%; border-radius: 8px; background: #000; }
 </style>
 </head>
 <body>
 <h1>Teste de clique</h1>
-<label>URL do servidor (túnel)
-  <input id="url" placeholder="https://xxxx.trycloudflare.com" autocapitalize="off" autocorrect="off" spellcheck="false">
-</label>
+
+<p>Servidor:</p>
+<div id="srv">não configurado</div>
+<button id="scan">📷 Ler QR do servidor</button>
+
+<div id="cam">
+  <video id="video" playsinline muted></video>
+  <button id="stop">Cancelar</button>
+</div>
+
 <button id="btn">Clicar</button>
 <p id="out"></p>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jsQR/1.4.0/jsQR.min.js"></script>
 <script>
-const url = document.getElementById('url');
+// Só aceita servidores https em domínios permitidos (evita QR malicioso apontar para outro lugar)
+const ALLOWED_HOST_SUFFIXES = ['.trycloudflare.com'];
+
+const srv = document.getElementById('srv');
 const out = document.getElementById('out');
-try { url.value = localStorage.getItem('srv') || ''; } catch {}
+const cam = document.getElementById('cam');
+const video = document.getElementById('video');
+let base = '';
+let stream = null;
+
+function validar(texto) {
+  let u;
+  try { u = new URL(texto.trim()); } catch { return null; }
+  if (u.protocol !== 'https:') return null;
+  if (!ALLOWED_HOST_SUFFIXES.some(s => u.hostname.endsWith(s))) return null;
+  return u.origin;
+}
+
+function setBase(b) {
+  base = b;
+  srv.textContent = b || 'não configurado';
+  try { b ? localStorage.setItem('srv', b) : localStorage.removeItem('srv'); } catch {}
+}
+
+try { const s = validar(localStorage.getItem('srv') || ''); if (s) setBase(s); } catch {}
+
+function pararCamera() {
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  stream = null;
+  cam.style.display = 'none';
+}
+
+document.getElementById('stop').onclick = pararCamera;
+
+document.getElementById('scan').onclick = async () => {
+  out.textContent = '';
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    out.textContent = 'Este navegador não permite usar a câmera aqui.';
+    return;
+  }
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+  } catch (e) {
+    out.textContent = 'Sem acesso à câmera: ' + e.message;
+    return;
+  }
+  video.srcObject = stream;
+  cam.style.display = 'block';
+  await video.play();
+
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+
+  const tick = () => {
+    if (!stream) return;
+    if (video.readyState === video.HAVE_ENOUGH_DATA) {
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      const code = jsQR(img.data, img.width, img.height);
+      if (code) {
+        const ok = validar(code.data);
+        if (ok) {
+          setBase(ok);
+          pararCamera();
+          out.textContent = 'Servidor configurado. Pode clicar.';
+          return;
+        }
+        out.textContent = 'QR lido, mas não é um servidor permitido.';
+      }
+    }
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+};
 
 document.getElementById('btn').onclick = async () => {
-  let base = url.value.trim().replace(/\/+$/, '');
-  if (!base) { out.textContent = 'Cole a URL do servidor (túnel) no campo acima.'; return; }
-  if (!/^https?:\/\//i.test(base)) base = 'https://' + base;
-  url.value = base;
-  try { localStorage.setItem('srv', base); } catch {}
+  if (!base) { out.textContent = 'Leia o QR do servidor primeiro.'; return; }
   out.textContent = 'Enviando para ' + base + ' ...';
   try {
     const r = await fetch(base + '/click', {
